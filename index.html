@@ -5548,8 +5548,8 @@ function vUpcoming(v) {
   const mo = { out: 0, in: 0 }; for (const s of act) { if (s.t === "tr") continue; const a = am.get(s.a); const q = toBase(schedMonthlyEquiv(s), a?.cur); if (s.v < 0) mo.out += q; else mo.in += q; }
   const fxHint = s => s.oc && s.oa ? ` · ${money(s.oa, s.oc)}` : "";
   const row = x => { const a = am.get(x.a), s = x.s;
-    return `<div class="row urow"><span class="dbadge ${x.d < now ? "over" : ""}"><b>${+x.d.slice(8)}</b><i>${MONTHS[+x.d.slice(5, 7) - 1]}</i></span><div class="r-main"><div class="r-t">${s ? `<a class="slink" data-ed="${s.id}" role="button" tabindex="0">${esc(x.label)}</a>` : esc(x.label)}</div><div class="r-s">${x.kind === "card" ? "Card statement" : x.kind === "inv" ? esc(x.when) : esc(schedWhen(s))} · ${esc(a?.name || "")}${s && s.t === "tr" && s.to ? " → " + esc(accName(s.to)) : ""}${s ? esc(fxHint(s)) : ""}</div></div>
-      <div class="r-amt"><span class="money ${s && s.t === "tr" ? "" : cls(x.v)}">${esc(money(x.v, a?.cur || B, { dec: false }))}</span>${x.first ? `<span class="row-btns">${x.kind === "sched" ? `<button class="btn sm primary" data-rec="${s.id}">Record</button><button class="btn sm" data-snz="${s.id}">+3 days</button><button class="btn sm" data-skip="${s.id}">Skip</button><button class="btn sm" data-ed="${s.id}">Edit</button>` : x.kind === "inv" ? `<button class="btn sm" data-iv="${x.acc.id}">Details</button>` : `<button class="btn sm primary" data-cpay="${x.acc.id}">Pay</button>`}</span>` : ""}</div></div>`; };
+    return `<div class="row urow"><span class="dbadge ${x.d < now ? "over" : ""}"><b>${+x.d.slice(8)}</b><i>${MONTHS[+x.d.slice(5, 7) - 1]}</i></span><div class="r-main"><div class="r-t">${s ? `<a class="slink" data-ed="${s.id}" role="button" tabindex="0">${esc(x.label)}</a>` : esc(x.label)}</div><div class="r-s">${x.kind === "card" ? "Card statement" : x.kind === "loan" ? "Loan EMI" + (x.from ? " · from " + esc(x.from) : " · no payment account set") : x.kind === "inv" ? esc(x.when) : esc(schedWhen(s))} · ${esc(a?.name || "")}${s && s.t === "tr" && s.to ? " → " + esc(accName(s.to)) : ""}${s ? esc(fxHint(s)) : ""}</div></div>
+      <div class="r-amt"><span class="money ${s && s.t === "tr" ? "" : cls(x.v)}">${esc(money(x.v, a?.cur || B, { dec: false }))}</span>${x.first ? `<span class="row-btns">${x.kind === "sched" ? `<button class="btn sm primary" data-rec="${s.id}">Record</button><button class="btn sm" data-snz="${s.id}">+3 days</button><button class="btn sm" data-skip="${s.id}">Skip</button><button class="btn sm" data-ed="${s.id}">Edit</button>` : x.kind === "inv" ? `<button class="btn sm" data-iv="${x.acc.id}">Details</button>` : x.kind === "loan" ? `<button class="btn sm primary" data-lemi="${x.acc.id}">Record</button><button class="btn sm" data-lopen="${x.acc.id}">Loan</button>` : `<button class="btn sm primary" data-cpay="${x.acc.id}">Pay</button>`}</span>` : ""}</div></div>`; };
   const mrow = s => { const a = am.get(s.a), st = schedState(s);
     return `<div class="row urow"><label class="sck"><input type="checkbox" data-sel="${s.id}" ${P.sel.has(s.id) ? "checked" : ""} aria-label="Select ${esc(schedName(s))}"></label><div class="r-main"><div class="r-t"><a class="slink" data-ed="${s.id}" role="button" tabindex="0">${esc(schedName(s))}</a> ${st === "paused" ? `<span class="chg">Paused</span>` : st === "done" ? `<span class="chg">Finished</span>` : ""}</div>
       <div class="r-s">${esc(schedWhen(s))} · ${esc(a?.name || "No account")}${s.t === "tr" && s.to ? " → " + esc(accName(s.to)) : ""}${esc(fxHint(s))}${s.next ? " · next " + fmtDate(s.next) : s.last ? " · last " + fmtDate(s.last) : ""}</div></div>
@@ -5572,6 +5572,8 @@ function vUpcoming(v) {
   v.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => openTx(null, { fromSched: sById(b.dataset.rec) }));
   v.querySelectorAll("[data-skip]").forEach(b => b.onclick = () => { const s = sById(b.dataset.skip); if (!s.dom && /month|year/.test(s.unit)) s.dom = +s.next.slice(8); schedStep(s); stamp(s); changed(); rr(); toast(s.next ? "Skipped. Next on " + fmtDate(s.next) : "Skipped. That was the last one"); });
   v.querySelectorAll("[data-snz]").forEach(b => b.onclick = () => { const s = sById(b.dataset.snz); if (!s.dom && /month|year/.test(s.unit)) s.dom = +s.next.slice(8); const d = new Date(s.next + "T00:00:00"); d.setDate(d.getDate() + 3); s.next = isoLocal(d); stamp(s); changed(); rr(); toast("Moved to " + fmtDate(s.next)); });
+  v.querySelectorAll("[data-lemi]").forEach(b => b.onclick = () => recordEMI(accMap().get(+b.dataset.lemi)));
+  v.querySelectorAll("[data-lopen]").forEach(b => b.onclick = () => go2("loan", { id: +b.dataset.lopen }));
   v.querySelectorAll("[data-cpay]").forEach(b => b.onclick = () => { const a = accMap().get(+b.dataset.cpay), c = cardInfo(a); openTx(null, { type: "tr", to: a.id, acc: D().accounts.find(x => kindOf(x) === "bank" && x.cur === a.cur && !x.archived)?.id, amt: Math.max(0, -c.stmtBal), desc: a.name + " paid" }); });
   v.querySelectorAll("[data-cm]").forEach(b => b.onclick = () => { P.month = addMonths(P.month + "-01", +b.dataset.cm).slice(0, 7); rr(); });
   v.querySelectorAll("[data-ed]").forEach(b => { b.onclick = () => schedEditor(sById(b.dataset.ed)); b.onkeydown = e => { if (e.key === "Enter") schedEditor(sById(b.dataset.ed)); }; });
@@ -6930,6 +6932,19 @@ document.addEventListener("pointermove", e => { if (!document.body.classList.con
   };
   const tryRestore = () => { try { if (restored || typeof D !== "function" || !D() || !document.querySelector(".shell") || document.querySelector(".scrim")) return; restored = true; const d = rd(); if (d) { delete d.ts; openTx(null, d); } } catch (e) { console.error(e); } };
   let n = 0; const iv = setInterval(() => { tryRestore(); if (restored || ++n > 60) clearInterval(iv); }, 500);
+})();
+
+/* ===== v66: loan EMIs appear in Upcoming ===== */
+(function () { const prev = upcomingItems;
+  upcomingItems = function (days = 120) { const items = prev(days), now = todayISO(), end = addMonths(now, Math.ceil(days / 30));
+    try { const sch = D().sched.filter(s => !s.off && s.next);
+      for (const a of D().accounts) { if (kindOf(a) !== "loan" || a.archived || bal(a.id) > -.5) continue;
+        if (sch.some(s => s.to === a.id || s.a === a.id)) continue;
+        const i = loanInfo(a); if (!i || !i.am || i.am.never || a.loan?.method === "overdraft") continue;
+        const from = a.loan?.from && accMap().get(a.loan.from)?.name || "";
+        i.am.rows.filter(r => r.d <= end && r.pay > 0).slice(0, 6).forEach((r, k) => items.push({ kind: "loan", acc: a, d: r.d, v: -(r.pay + (r.ins || 0)), a: a.id, label: a.name + " EMI", from, first: k === 0 })); } } catch (e) { console.error(e); }
+    return items.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0); };
+  const pk = upCatKey; upCatKey = function (x) { return x.kind === "loan" ? "__tr" : pk(x); };
 })();
 </script>
 </body></html>
