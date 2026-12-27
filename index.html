@@ -6946,5 +6946,59 @@ document.addEventListener("pointermove", e => { if (!document.body.classList.con
     return items.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0); };
   const pk = upCatKey; upCatKey = function (x) { return x.kind === "loan" ? "__tr" : pk(x); };
 })();
+
+/* ===== v67: global search ===== */
+(function () {
+  const RK = "ml-gsrecent", rec = () => { try { return JSON.parse(localStorage.getItem(RK) || "[]"); } catch (e) { return []; } };
+  const addRec = q => { q = (q || "").trim(); if (q.length < 2) return; try { localStorage.setItem(RK, JSON.stringify([q, ...rec().filter(x => x !== q)].slice(0, 6))); } catch (e) { } };
+  const css = document.createElement("style"); css.textContent = `.gsov{position:fixed;inset:0;z-index:99998;background:var(--bg);display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+.gshead{display:flex;gap:.5rem;align-items:center;padding:.6rem .75rem;border-bottom:1px solid var(--line,rgba(0,0,0,.08))}.gshead input{flex:1;min-width:0;font-size:1rem;padding:.6rem .8rem;border-radius:.8rem;border:1px solid var(--line,rgba(0,0,0,.12));background:var(--surface,#fff)}
+.gsbody{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:.4rem .75rem calc(1.2rem + env(safe-area-inset-bottom,0px))}
+.gsh{font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:.9rem 0 .25rem;display:flex;justify-content:space-between}
+.gsr{display:flex;gap:.6rem;align-items:center;justify-content:space-between;padding:.5rem .2rem;border-bottom:1px solid var(--line,rgba(0,0,0,.06));cursor:pointer}.gsr:active{background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.gsr .m{min-width:0}.gsr .t{font-weight:600;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gsr .s{font-size:.78rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gsr .a{white-space:nowrap;font-weight:600;font-size:.9rem}
+.gsmore{display:block;width:100%;margin:.5rem 0;padding:.6rem;border-radius:.8rem;border:1px solid var(--line,rgba(0,0,0,.12));background:var(--surface,#fff);font-weight:600}
+.gsrec{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.3rem}.gsrec button{padding:.35rem .7rem;border-radius:999px;border:1px solid var(--line,rgba(0,0,0,.12));background:var(--surface,#fff);font-size:.85rem}`;
+  document.body.appendChild(css);
+  function openGS(initial) {
+    if (document.querySelector(".gsov")) return;
+    const ov = document.createElement("div"); ov.className = "gsov"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", "Search");
+    ov.innerHTML = `<div class="gshead"><input type="search" id="gsq" placeholder="Search accounts, entries, payees, amounts" autocomplete="off" autocapitalize="off" enterkeyhint="search"><button class="btn" id="gsx">Cancel</button></div><div class="gsbody" id="gsb"></div>`;
+    document.body.appendChild(ov); S._m = document.querySelectorAll(".scrim").length; const inp = ov.querySelector("#gsq"), body = ov.querySelector("#gsb"); let all = false;
+    const close = () => { ov.remove(); }; ov.querySelector("#gsx").onclick = close;
+    ov.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+    const row = (t, s, a, attr, cls2 = "") => `<div class="gsr" ${attr}><div class="m"><div class="t">${t}</div><div class="s">${s}</div></div><div class="a money ${cls2}">${a || ""}</div></div>`;
+    function run() {
+      const q = inp.value.trim(), ql = q.toLowerCase();
+      if (!q) { const r = rec(); body.innerHTML = r.length ? `<div class="gsh"><span>Recent</span></div><div class="gsrec">${r.map(x => `<button data-rq="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : `<p class="muted" style="margin:1rem .2rem">Type a name, payee, category or amount (500, 100-300, >1000).</p>`;
+        body.querySelectorAll("[data-rq]").forEach(b => b.onclick = () => { inp.value = b.dataset.rq; all = false; run(); }); return; }
+      const am = accMap(); let h = "";
+      const accs = D().accounts.filter(a => (a.name + " " + (groupMap().get(a.group)?.name || "") + " " + (KINDS[kindOf(a)] || "")).toLowerCase().includes(ql)).slice(0, 25);
+      if (accs.length) h += `<div class="gsh"><span>Accounts</span><span>${accs.length}</span></div>` + accs.map(a => row(esc(a.name) + (a.archived ? " · archived" : ""), esc((groupMap().get(a.group)?.name || "") + " · " + (KINDS[kindOf(a)] || "") + " · " + a.cur), esc(money(bal(a.id), a.cur, { dec: false })), `data-ga="${a.id}"`, cls(bal(a.id)))).join("");
+      const sc = D().sched.filter(x => (schedName(x) + " " + payName(x.p)).toLowerCase().includes(ql)).slice(0, 8);
+      if (sc.length) h += `<div class="gsh"><span>Scheduled</span><span>${sc.length}</span></div>` + sc.map(x => row(esc(schedName(x)), esc(schedWhen(x)) + " · " + esc(am.get(x.a)?.name || ""), esc(money(x.v, am.get(x.a)?.cur || base(), { dec: false })), `data-gs="${x.id}"`, x.t === "tr" ? "" : cls(x.v))).join("");
+      const cats = D().cats.filter(c => c.name.toLowerCase().includes(ql)).slice(0, 6), pays = D().payees.filter(p => p.name.toLowerCase().includes(ql)).slice(0, 6);
+      if (cats.length || pays.length) h += `<div class="gsh"><span>Categories & payees</span></div><div class="gsrec">${[...new Set([...cats.map(c => c.name), ...pays.map(p => p.name)])].map(n => `<button data-rq="${esc(n)}">${esc(n)}</button>`).join("")}</div>`;
+      const ex = new Map(D().accounts.map(a => [a.id, a.name]));
+      const list = []; for (const t of D().tx) { if (t.t === "tin") continue; if (txMatchQ(t, q, ex.get(t.a) || "")) list.push(t); }
+      list.sort((x, y) => x.d < y.d ? 1 : x.d > y.d ? -1 : (y.id > x.id ? 1 : -1));
+      const lim = all ? 300 : 40, shown = list.slice(0, lim);
+      if (list.length) h += `<div class="gsh"><span>Entries</span><span>${list.length.toLocaleString()}</span></div>` + shown.map(t => { const a = am.get(t.a), tr = t.t === "tout";
+        return row(esc(txLabel(t)), `${esc(fmtDate(t.d))} · ${esc(a?.name || "")}${tr ? " → " + esc(accName(t.xa)) : ""}${t.c?.length ? " · " + esc(txCatLabel(t)) : ""}`, esc(money(t.v, a?.cur || base(), { dec: false })), `data-gt="${t.id}"`, tr ? "" : cls(t.v)); }).join("") + (list.length > lim ? `<button class="gsmore" id="gsAll">Show more (${(list.length - lim).toLocaleString()} left)</button>` : "");
+      if (!h) h = `<p class="muted" style="margin:1rem .2rem">Nothing found for “${esc(q)}”.</p>`;
+      body.innerHTML = h;
+      body.querySelectorAll("[data-rq]").forEach(b => b.onclick = () => { inp.value = b.dataset.rq; all = false; run(); body.scrollTop = 0; });
+      if ($("#gsAll", body)) $("#gsAll", body).onclick = () => { all = true; const y = body.scrollTop; run(); body.scrollTop = y; };
+      body.querySelectorAll("[data-ga]").forEach(r => r.onclick = () => { addRec(q); const a = am.get(+r.dataset.ga); close(); if (kindOf(a) === "loan") go2("loan", { id: a.id }); else go2("account", { id: a.id }); });
+      body.querySelectorAll("[data-gs]").forEach(r => r.onclick = () => { addRec(q); close(); const x = D().sched.find(z => z.id === +r.dataset.gs); if (x) schedEditor(x); });
+      body.querySelectorAll("[data-gt]").forEach(r => r.onclick = () => { addRec(q); const t = D().tx.find(z => z.id === +r.dataset.gt); if (t) openTx(t); });
+    }
+    let tm; inp.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(() => { all = false; run(); }, 120); });
+    inp.value = initial || ""; run(); setTimeout(() => inp.focus(), 50);
+  }
+  window.openGlobalSearch = openGS;
+  const pt = topbar; topbar = function () { const h = pt.apply(this, arguments); return h.replace(`<button class="ibtn" id="tPriv"`, `<button class="ibtn" id="tSearch" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button><button class="ibtn" id="tPriv"`); };
+  const pw = wireTop; wireTop = function () { pw.apply(this, arguments); const b = $("#tSearch"); if (b) b.onclick = () => openGS(); };
+})();
 </script>
 </body></html>
